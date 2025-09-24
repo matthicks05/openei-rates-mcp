@@ -55,14 +55,10 @@ export class OpenEIServer {
                   type: 'string',
                   description: 'Utility company name or partial name',
                 },
-                rate_type: {
-                  type: 'string',
-                  enum: ['residential', 'commercial', 'industrial'],
-                  description: 'Rate classification',
-                },
                 sector: {
                   type: 'string',
-                  description: 'Utility sector (e.g., Electric, Gas)',
+                  enum: ['Residential', 'Commercial', 'Industrial', 'Lighting'],
+                  description: 'Rate classification sector',
                 },
                 limit: {
                   type: 'number',
@@ -161,30 +157,15 @@ export class OpenEIServer {
           },
           {
             name: 'list_utilities',
-            description: 'Get list of utility companies in a geographic area',
+            description: 'Get list of utility companies',
             inputSchema: {
               type: 'object',
               properties: {
-                state: {
+                scope: {
                   type: 'string',
-                  pattern: '^[A-Z]{2}$',
-                  description: 'Two-letter state abbreviation (e.g., CA, TX)',
-                },
-                zip_code: {
-                  type: 'string',
-                  pattern: '^\\d{5}$',
-                  description: 'Five-digit ZIP code',
-                },
-                radius_miles: {
-                  type: 'number',
-                  minimum: 1,
-                  maximum: 100,
-                  default: 25,
-                  description: 'Search radius in miles from ZIP code',
-                },
-                sector: {
-                  type: 'string',
-                  description: 'Filter by utility sector (e.g., Electric, Gas)',
+                  enum: ['US', 'international'],
+                  default: 'US',
+                  description: 'U.S. utility companies only, or specify international scope for all companies',
                 },
               },
             },
@@ -325,7 +306,6 @@ export class OpenEIServer {
       }
 
       if (args.utility_name) queryParams.ratesforutility = args.utility_name;
-      if (args.rate_type) queryParams.rateclass = args.rate_type;
       if (args.sector) queryParams.sector = args.sector;
 
       console.log('handleSearchRates: Making API call with params:', queryParams);
@@ -806,14 +786,8 @@ export class OpenEIServer {
         version: 'latest',
         api_key: apiKey || '',
         format: 'json',
+        scope: validation.data.scope || 'US',
       };
-
-      // Set scope based on location
-      if (validation.data.state || validation.data.zip_code) {
-        queryParams.scope = 'US';
-      } else {
-        queryParams.scope = 'US'; // Default to US
-      }
 
       const response = await axios.get('https://api.openei.org/utility_companies', {
         params: queryParams,
@@ -823,11 +797,11 @@ export class OpenEIServer {
         },
       });
 
-      if (!response.data || !response.data.companies || !Array.isArray(response.data.companies)) {
+      if (!response.data || !response.data.items || !Array.isArray(response.data.items)) {
         throw new Error('No utility company data found in API response');
       }
 
-      let utilities = response.data.companies.map((company: any) => {
+      const utilities = response.data.items.map((company: any) => {
         const utilityId = company.label || company.name
           ?.toLowerCase()
           ?.replace(/[^a-z0-9]/g, '')
@@ -837,41 +811,10 @@ export class OpenEIServer {
           id: utilityId,
           name: company.name || company.label || 'Unknown',
           state: company.state || 'Unknown',
-          sector: validation.data.sector || 'Electric',
+          sector: company.sector || 'Electric',
           service_area: company.state || 'Unknown',
         };
       });
-
-      // Filter by state if provided
-      if (validation.data.state) {
-        utilities = utilities.filter((utility: any) =>
-          utility.state && utility.state.toUpperCase() === validation.data.state!.toUpperCase()
-        );
-      }
-
-      // Filter by ZIP code area (rough approximation by state)
-      if (validation.data.zip_code && !validation.data.state) {
-        // Map ZIP codes to states (simplified for major ZIP ranges)
-        const zipToState: Record<string, string> = {
-          '9': 'CA', '8': 'CO', '7': 'TX', '6': 'IL', '5': 'MA',
-          '4': 'NY', '3': 'PA', '2': 'DC', '1': 'MA', '0': 'MA'
-        };
-        const firstDigit = validation.data.zip_code.charAt(0);
-        const estimatedState = zipToState[firstDigit];
-
-        if (estimatedState) {
-          utilities = utilities.filter((utility: any) =>
-            utility.state && utility.state.toUpperCase() === estimatedState
-          );
-        }
-      }
-
-      // Sort by name for consistency
-      utilities.sort((a: any, b: any) => a.name.localeCompare(b.name));
-
-      // Apply reasonable limit to prevent oversized responses
-      const maxResults = 50;
-      utilities = utilities.slice(0, maxResults);
 
       return {
         content: [

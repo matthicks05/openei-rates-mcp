@@ -105,10 +105,7 @@ export const CalculateBillSchema = z.object({
 });
 
 export const ListUtilitiesSchema = z.object({
-  state: z.string().length(2).optional(),
-  zip_code: z.string().regex(/^\d{5}$/).optional(),
-  radius_miles: z.number().min(1).max(100).optional().default(25),
-  sector: z.string().optional(),
+  scope: z.enum(['US', 'international']).optional().default('US'),
 });
 
 // OpenEI API Response Types
