@@ -589,6 +589,8 @@ export class OpenEIServer {
         fixed_charges: fixedCharges,
         schedule_info: scheduleInfo,
         description: rateData.description || null,
+        source: rateData.source || null,
+        sourceparent: rateData.sourceparent || null,
         tariff_document: validation.data.include_tariff ? rateData.uri || null : null,
       };
 

@@ -128,6 +128,7 @@ export interface OpenEIRate {
   sector: string;
   description: string;
   source: string;
+  sourceparent?: string;
   version: string;
   uri: string;
   startdate: string;
